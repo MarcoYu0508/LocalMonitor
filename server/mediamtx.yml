@@ -1,0 +1,69 @@
+# Local Monitor. install.sh replaces __PUBLISHER_PASSWORD__ and writes this file
+# to /etc/local-monitor/mediamtx.yml. Do not put a real password in the repo copy.
+
+logLevel: info
+
+authMethod: internal
+authInternalUsers:
+  - user: publisher
+    pass: "__PUBLISHER_PASSWORD__"
+    ips: ["__LAN_CIDR__"]
+    permissions:
+      - action: publish
+        path: phone
+  - user: any
+    pass:
+    ips: ["127.0.0.1", "::1", "__LAN_CIDR__"]
+    permissions:
+      - action: read
+        path: phone
+      - action: playback
+        path: phone
+      - action: api
+
+api: true
+apiAddress: :9997
+
+playback: true
+playbackAddress: :9996
+playbackAllowOrigins: ["*"]
+
+rtsp: true
+rtspTransports: [tcp]
+rtspAddress: :8554
+rtspAuthMethods: [basic]
+
+rtmp: false
+hls: true
+hlsAddress: :8886
+hlsAllowOrigins: ["*"]
+hlsVariant: mpegts
+hlsSegmentDuration: 2s
+hlsSegmentCount: 12
+hlsAlwaysRemux: true
+srt: false
+
+webrtc: true
+webrtcAddress: :8889
+webrtcAllowOrigins: ["*"]
+webrtcLocalUDPAddress: :8189
+# Phones need a literal LAN address in the ICE candidates. install.sh
+# replaces this with the address clients use to open the viewer.
+webrtcAdditionalHosts: ["__LAN_IP__"]
+
+moq: false
+
+pathDefaults:
+  source: publisher
+  record: false
+
+paths:
+  phone:
+    source: publisher
+    overridePublisher: true
+    record: true
+    recordPath: /var/lib/local-monitor/recordings/%path/%Y-%m-%d_%H-%M-%S-%f_%z
+    recordFormat: fmp4
+    recordPartDuration: 1s
+    recordSegmentDuration: 1m
+    recordDeleteAfter: 24h

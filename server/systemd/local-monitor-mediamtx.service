@@ -1,0 +1,19 @@
+[Unit]
+Description=Local Monitor MediaMTX
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/mediamtx /etc/local-monitor/mediamtx.yml
+Restart=always
+RestartSec=2
+User=localmonitor
+Group=localmonitor
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/local-monitor
+
+[Install]
+WantedBy=multi-user.target

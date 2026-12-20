@@ -1,0 +1,25 @@
+# Local machine settings. .env.example stays in the repo.
+.env
+server/.env
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Editors and OS
+.idea/
+*.iml
+.DS_Store
+Thumbs.db

@@ -1,0 +1,32 @@
+<resources>
+    <string name="app_name">MobileCam</string>
+    <string name="hint_host">伺服器位址</string>
+    <string name="hint_path">路徑</string>
+    <string name="hint_user">發布帳號</string>
+    <string name="hint_password">發布密碼</string>
+    <string name="toggle_password">顯示密碼</string>
+    <string name="quality_label">畫質</string>
+    <string name="quality_720">720p</string>
+    <string name="quality_1080">1080p</string>
+    <string name="action_start">開始串流</string>
+    <string name="action_stop">停止串流</string>
+    <string name="action_battery">允許背景執行</string>
+    <string name="battery_hint">待機後若要繼續送影像，請關閉這支 App 的電池最佳化。</string>
+    <string name="battery_allowed">已允許背景執行。</string>
+    <string name="status_idle">尚未串流</string>
+    <string name="status_preparing">準備串流</string>
+    <string name="status_connecting">正在連線…</string>
+    <string name="status_live">串流中</string>
+    <string name="status_disconnected">連線中斷</string>
+    <string name="status_auth_ok">伺服器已接受帳號</string>
+    <string name="status_auth_failed">帳號或密碼被拒絕</string>
+    <string name="status_encoder_failed">無法準備影像編碼器</string>
+    <string name="status_bad_settings">位址或路徑不正確</string>
+    <string name="status_need_camera">需要相機權限才能串流</string>
+    <string name="status_connect_failed">連線失敗：%1$s</string>
+    <string name="status_retry">%1$d 秒後重試</string>
+    <string name="bitrate_idle">上傳速率 —</string>
+    <string name="bitrate_value">上傳 %1$.2f Mbps</string>
+    <string name="notification_channel">串流</string>
+    <string name="notification_title">MobileCam 正在送出影像</string>
+</resources>

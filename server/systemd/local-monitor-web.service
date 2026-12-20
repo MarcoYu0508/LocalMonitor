@@ -1,0 +1,19 @@
+[Unit]
+Description=Local Monitor viewer
+After=network-online.target local-monitor-mediamtx.service
+Wants=network-online.target
+
+[Service]
+Environment=LOCAL_MONITOR_WEB=/opt/local-monitor/web
+ExecStart=/usr/bin/python3 /opt/local-monitor/serve.py
+Restart=always
+RestartSec=2
+User=localmonitor
+Group=localmonitor
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

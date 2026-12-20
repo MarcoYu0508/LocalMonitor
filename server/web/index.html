@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>手機攝影機</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #121417;
+      --panel: #1c2128;
+      --text: #e7ecf1;
+      --muted: #9aa6b2;
+      --line: #2d3640;
+      --accent: #7eb6ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    main {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 24px 16px 48px;
+    }
+    h1 { font-size: 1.6rem; margin: 0 0 8px; }
+    h2 { font-size: 1.15rem; margin: 0 0 12px; }
+    p { line-height: 1.5; }
+    .lede { color: var(--muted); margin-top: 0; }
+    section {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px;
+      margin-top: 16px;
+    }
+    #live-status, #playback-status { margin: 0 0 12px; }
+    iframe, video {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      border: 0;
+      border-radius: 8px;
+    }
+    form {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: end;
+    }
+    label { display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem; color: var(--muted); }
+    input, select, button {
+      font: inherit;
+      color: var(--text);
+      background: #0f1318;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    button {
+      background: var(--accent);
+      color: #0d1520;
+      border: 0;
+      cursor: pointer;
+    }
+    button.ghost {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--line);
+    }
+    #segments { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .clip { display: inline-flex; gap: 4px; }
+    .note { color: var(--muted); font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>手機攝影機</h1>
+    <p class="lede">即時畫面與過去 24 小時的錄影。只在區網提供。</p>
+
+    <section>
+      <h2>即時</h2>
+      <p id="live-status">正在確認串流…</p>
+      <div id="live-frame" hidden>
+        <iframe id="live-webrtc" title="即時影像" allow="autoplay; fullscreen"></iframe>
+        <video id="live-hls" controls autoplay muted playsinline hidden></video>
+      </div>
+    </section>
+
+    <section>
+      <h2>回放</h2>
+      <p class="note">時間用這台電腦的時區。只能選過去 24 小時。</p>
+      <form id="playback-form">
+        <label>開始
+          <input id="start" type="datetime-local" required>
+        </label>
+        <label>長度
+          <select id="duration">
+            <option value="60">1 分鐘</option>
+            <option value="300" selected>5 分鐘</option>
+            <option value="900">15 分鐘</option>
+            <option value="3600">60 分鐘</option>
+          </select>
+        </label>
+        <button type="submit">播放</button>
+        <button id="download" type="button" class="ghost">下載</button>
+      </form>
+      <p id="playback-status"></p>
+      <video id="playback" controls playsinline></video>
+      <div id="segments"></div>
+    </section>
+  </main>
+  <script src="reader.js"></script>
+  <script>
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const liveStatus = document.getElementById("live-status");
+    const liveFrame = document.getElementById("live-frame");
+    const liveWebrtc = document.getElementById("live-webrtc");
+    const liveHls = document.getElementById("live-hls");
+    const appleHls = prefersNativeHls();
+    const startInput = document.getElementById("start");
+    const durationInput = document.getElementById("duration");
+    const playbackStatus = document.getElementById("playback-status");
+    const playback = document.getElementById("playback");
+    const segments = document.getElementById("segments");
+    let showingLive = false;
+
+    function pad(value) {
+      return String(value).padStart(2, "0");
+    }
+
+    function toLocalInput(date) {
+      return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate())
+        + "T" + pad(date.getHours()) + ":" + pad(date.getMinutes());
+    }
+
+    function applyWindow() {
+      const now = new Date();
+      startInput.max = toLocalInput(now);
+      startInput.min = toLocalInput(new Date(now.getTime() - DAY_MS));
+      if (!startInput.value) {
+        startInput.value = toLocalInput(new Date(now.getTime() - 5 * 60 * 1000));
+      }
+    }
+
+    function prefersNativeHls() {
+      const agent = navigator.userAgent;
+      if (/iPhone|iPad|iPod/.test(agent)) {
+        return true;
+      }
+      if (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) {
+        return true;
+      }
+      return /Safari\//.test(agent) && !/Chrom(e|ium)|Edg\//.test(agent);
+    }
+
+    function mediaHost() {
+      const host = location.hostname;
+      if (host.indexOf(":") !== -1 && host.charAt(0) !== "[") {
+        return "[" + host + "]";
+      }
+      return host;
+    }
+
+    let webrtcReader = null;
+
+    function secureWebRTC() {
+      return window.isSecureContext && typeof RTCPeerConnection === "function";
+    }
+
+    function stopWebRTC() {
+      if (webrtcReader !== null) {
+        webrtcReader.close();
+        webrtcReader = null;
+      }
+      liveHls.srcObject = null;
+    }
+
+    function startWebRTC() {
+      liveWebrtc.hidden = true;
+      liveHls.hidden = false;
+      liveHls.muted = true;
+      liveHls.playsInline = true;
+      liveHls.removeAttribute("src");
+      liveHls.load();
+      liveStatus.textContent = "正在連上即時畫面…";
+      webrtcReader = new MediaMTXWebRTCReader({
+        url: location.protocol + "//" + location.host + "/media/webrtc/phone/whep",
+        onError: function () {
+          liveStatus.textContent = "WebRTC 連不上。請確認 Safari 已允許區域網路";
+        },
+        onTrack: function (evt) {
+          liveHls.srcObject = evt.streams[0];
+          liveHls.play().catch(function () {});
+          liveStatus.textContent = "串流中";
+        },
+      });
+    }
+
+    function startHls() {
+      liveWebrtc.hidden = true;
+      liveHls.hidden = false;
+      lastHlsRestart = Date.now();
+      lastHlsMove = 0;
+      liveHls.src = location.protocol + "//" + location.host + "/media/hls/phone/index.m3u8";
+      liveHls.play().catch(function () {});
+    }
+
+    function hideLive() {
+      if (showingLive) {
+        stopWebRTC();
+        liveWebrtc.src = "about:blank";
+        liveHls.removeAttribute("src");
+        liveHls.load();
+        showingLive = false;
+      }
+      liveFrame.hidden = true;
+    }
+
+    function showLive() {
+      const host = mediaHost();
+      liveFrame.hidden = false;
+      if (!showingLive) {
+        if (secureWebRTC()) {
+          startWebRTC();
+        } else if (appleHls) {
+          startHls();
+        } else {
+          liveHls.hidden = true;
+          liveWebrtc.hidden = false;
+          liveWebrtc.src = location.protocol + "//" + host + ":8889/phone/";
+        }
+        showingLive = true;
+      }
+      if (webrtcReader === null) {
+        liveStatus.textContent = "串流中";
+      }
+    }
+
+    let lastHlsMove = 0;
+    let lastHlsRestart = 0;
+
+    function noteHlsMove() {
+      lastHlsMove = Date.now();
+    }
+
+    function restartAppleLive() {
+      if (!appleHls) {
+        return;
+      }
+      const now = Date.now();
+      if (now - lastHlsRestart < 30000) {
+        return;
+      }
+      lastHlsRestart = now;
+      showingLive = false;
+      liveHls.removeAttribute("src");
+      liveHls.load();
+      showLive();
+    }
+
+    liveHls.addEventListener("timeupdate", noteHlsMove);
+    liveHls.addEventListener("playing", noteHlsMove);
+    setInterval(function () {
+      if (!showingLive || !appleHls || secureWebRTC() || document.visibilityState === "hidden") {
+        return;
+      }
+      const since = Math.max(lastHlsMove, lastHlsRestart);
+      if (since !== 0 && Date.now() - since > 30000) {
+        liveStatus.textContent = "即時影像中斷，正在重試…";
+        restartAppleLive();
+      }
+    }, 2000);
+
+    async function pollLive() {
+      try {
+        const response = await fetch("/api/path", { cache: "no-store" });
+        if (!response.ok) {
+          liveStatus.textContent = "無法連到媒體伺服器";
+          hideLive();
+          return;
+        }
+        const data = await response.json();
+        if (data.ready === true) {
+          showLive();
+        } else {
+          liveStatus.textContent = "尚無串流";
+          hideLive();
+        }
+      } catch (error) {
+        liveStatus.textContent = "無法連到媒體伺服器";
+        hideLive();
+      }
+    }
+
+    function fileName(date) {
+      return "phone-" + date.getFullYear()
+        + pad(date.getMonth() + 1) + pad(date.getDate()) + "-"
+        + pad(date.getHours()) + pad(date.getMinutes()) + ".mp4";
+    }
+
+    function playbackUrl(start, durationSeconds, download) {
+      let url = location.protocol + "//" + location.host + "/media/rec/get?path=phone&start="
+        + encodeURIComponent(start.toISOString())
+        + "&duration=" + encodeURIComponent(String(durationSeconds))
+        + "&format=mp4";
+      if (download) {
+        url += "&download=1&filename=" + encodeURIComponent(fileName(start));
+      }
+      return url;
+    }
+
+    function withinWindow(start) {
+      const age = Date.now() - start.getTime();
+      return age >= -60 * 1000 && age <= DAY_MS;
+    }
+
+    function playRange(start, durationSeconds) {
+      playbackStatus.textContent = "正在準備 " + start.toLocaleString() + " 起 "
+        + durationSeconds + " 秒的影片";
+      playback.src = playbackUrl(start, durationSeconds, false);
+      playback.play().catch(function () {});
+    }
+
+    function downloadRange(start, durationSeconds) {
+      playbackStatus.textContent = "正在準備 " + start.toLocaleString() + " 起 "
+        + durationSeconds + " 秒的下載";
+      const link = document.createElement("a");
+      link.href = playbackUrl(start, durationSeconds, true);
+      link.download = fileName(start);
+      link.click();
+    }
+
+    playback.addEventListener("loadedmetadata", function () {
+      if (Number.isFinite(playback.duration) && playback.duration > 0) {
+        playbackStatus.textContent = "可拖動時間軸";
+      }
+    });
+
+    playback.addEventListener("error", function () {
+      if (playback.error && playback.error.code === 1) {
+        return;
+      }
+      playbackStatus.textContent = "這段時間沒有錄影，或瀏覽器無法播放。";
+    });
+
+    function chosenRange() {
+      applyWindow();
+      const start = new Date(startInput.value);
+      if (Number.isNaN(start.getTime())) {
+        playbackStatus.textContent = "請選擇開始時間";
+        return null;
+      }
+      if (!withinWindow(start)) {
+        playbackStatus.textContent = "只能播放過去 24 小時內的影像";
+        return null;
+      }
+      return { start: start, seconds: Number(durationInput.value) };
+    }
+
+    document.getElementById("playback-form").addEventListener("submit", function (event) {
+      event.preventDefault();
+      const range = chosenRange();
+      if (range) {
+        playRange(range.start, range.seconds);
+      }
+    });
+
+    document.getElementById("download").addEventListener("click", function () {
+      const range = chosenRange();
+      if (range) {
+        downloadRange(range.start, range.seconds);
+      }
+    });
+
+    function formatSpan(iso) {
+      const date = new Date(iso);
+      return pad(date.getMonth() + 1) + "/" + pad(date.getDate()) + " "
+        + pad(date.getHours()) + ":" + pad(date.getMinutes());
+    }
+
+    async function loadSegments() {
+      const start = new Date(Date.now() - DAY_MS).toISOString();
+      const end = new Date().toISOString();
+      const url = location.protocol + "//" + location.host + "/media/rec/list?path=phone&start="
+        + encodeURIComponent(start) + "&end=" + encodeURIComponent(end);
+      try {
+        const response = await fetch(url, { cache: "no-store" });
+        if (!response.ok) {
+          segments.textContent = "過去 24 小時還沒有錄影";
+          return;
+        }
+        const list = await response.json();
+        segments.replaceChildren();
+        if (!Array.isArray(list) || list.length === 0) {
+          segments.textContent = "過去 24 小時還沒有錄影";
+          return;
+        }
+        const recent = list.slice(-8).reverse();
+        recent.forEach(function (item) {
+          const row = document.createElement("span");
+          row.className = "clip";
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "ghost";
+          const seconds = Math.max(1, Math.round(item.duration));
+          const start = new Date(item.start);
+          button.textContent = formatSpan(item.start) + "（" + seconds + " 秒）";
+          button.addEventListener("click", function () {
+            if (!withinWindow(start)) {
+              playbackStatus.textContent = "只能播放過去 24 小時內的影像";
+              return;
+            }
+            const selected = Number(durationInput.value);
+            playRange(start, Math.min(seconds, selected));
+          });
+          const save = document.createElement("button");
+          save.type = "button";
+          save.className = "ghost";
+          save.textContent = "下載";
+          save.addEventListener("click", function () {
+            if (!withinWindow(start)) {
+              playbackStatus.textContent = "只能播放過去 24 小時內的影像";
+              return;
+            }
+            const selected = Number(durationInput.value);
+            downloadRange(start, Math.min(seconds, selected));
+          });
+          row.appendChild(button);
+          row.appendChild(save);
+          segments.appendChild(row);
+        });
+      } catch (error) {
+        segments.textContent = "無法讀取錄影清單";
+      }
+    }
+
+    applyWindow();
+    pollLive();
+    setInterval(pollLive, 2000);
+    loadSegments();
+    setInterval(loadSegments, 30000);
+  </script>
+</body>
+</html>
