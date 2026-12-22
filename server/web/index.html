@@ -180,6 +180,20 @@
       liveHls.srcObject = null;
     }
 
+    function playLiveWithSound() {
+      liveHls.muted = false;
+      var play = liveHls.play();
+      if (!play || !play.catch) {
+        return;
+      }
+      // A page that has not been clicked yet cannot start with sound.
+      // Fall back to muted autoplay; the player control can unmute after that.
+      play.catch(function () {
+        liveHls.muted = true;
+        liveHls.play().catch(function () {});
+      });
+    }
+
     function startWebRTC() {
       liveWebrtc.hidden = true;
       liveHls.hidden = false;
@@ -189,13 +203,13 @@
       liveHls.load();
       liveStatus.textContent = "正在連上即時畫面…";
       webrtcReader = new MediaMTXWebRTCReader({
-        url: location.protocol + "//" + location.host + "/media/webrtc/phone/whep",
+        url: location.protocol + "//" + location.host + "/media/webrtc/live/whep",
         onError: function () {
           liveStatus.textContent = "WebRTC 連不上。請確認 Safari 已允許區域網路";
         },
         onTrack: function (evt) {
           liveHls.srcObject = evt.streams[0];
-          liveHls.play().catch(function () {});
+          playLiveWithSound();
           liveStatus.textContent = "串流中";
         },
       });
@@ -232,7 +246,7 @@
         } else {
           liveHls.hidden = true;
           liveWebrtc.hidden = false;
-          liveWebrtc.src = location.protocol + "//" + host + ":8889/phone/";
+          liveWebrtc.src = location.protocol + "//" + host + ":8889/live/";
         }
         showingLive = true;
       }

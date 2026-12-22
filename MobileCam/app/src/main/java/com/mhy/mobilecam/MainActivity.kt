@@ -50,10 +50,12 @@ class MainActivity : AppCompatActivity(), CameraService.StatusListener {
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { granted ->
-        if (granted[Manifest.permission.CAMERA] == true) {
-            startPublishing()
-        } else {
-            statusText.text = getString(R.string.status_need_camera)
+        val cameraDenied = granted[Manifest.permission.CAMERA] == false
+        val microphoneDenied = granted[Manifest.permission.RECORD_AUDIO] == false
+        when {
+            cameraDenied -> statusText.text = getString(R.string.status_need_camera)
+            microphoneDenied -> statusText.text = getString(R.string.status_need_microphone)
+            else -> startPublishing()
         }
     }
 
@@ -99,7 +101,7 @@ class MainActivity : AppCompatActivity(), CameraService.StatusListener {
 
     override fun onStart() {
         super.onStart()
-        if (settings.streamingDesired && !CameraService.isServiceRunning()) {
+        if (settings.streamingDesired && !CameraService.isServiceRunning() && canCapture()) {
             CameraService.start(this)
         }
         bindService(Intent(this, CameraService::class.java), connection, Context.BIND_AUTO_CREATE)
@@ -242,10 +244,23 @@ class MainActivity : AppCompatActivity(), CameraService.StatusListener {
         }
     }
 
+    private fun canCapture(): Boolean {
+        val cameraGranted = checkSelfPermission(Manifest.permission.CAMERA) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        val microphoneGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        return cameraGranted && microphoneGranted
+    }
+
     private fun permissionsNeeded(): Array<String> {
         val needed = ArrayList<String>()
         if (checkSelfPermission(Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             needed.add(Manifest.permission.CAMERA)
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            needed.add(Manifest.permission.RECORD_AUDIO)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=

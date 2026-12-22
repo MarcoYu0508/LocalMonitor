@@ -32,9 +32,10 @@ BIND_PORT = 8080
 HLS_PREFIX = "/media/hls"
 REC_PREFIX = "/media/rec"
 WEBRTC_PREFIX = "/media/webrtc"
-WHEP_ROOT = "/phone/whep"
+# Live WebRTC reads the Opus copy. The phone path stays AAC for playback.
+WHEP_ROOT = "/live/whep"
 WHEP_SESSION_RE = re.compile(
-    r"^/phone/whep/"
+    r"^/live/whep/"
     r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
     r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
 )

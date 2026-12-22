@@ -21,8 +21,10 @@
     <string name="status_auth_ok">伺服器已接受帳號</string>
     <string name="status_auth_failed">帳號或密碼被拒絕</string>
     <string name="status_encoder_failed">無法準備影像編碼器</string>
+    <string name="status_audio_failed">無法準備音訊編碼器</string>
     <string name="status_bad_settings">位址或路徑不正確</string>
     <string name="status_need_camera">需要相機權限才能串流</string>
+    <string name="status_need_microphone">需要麥克風權限才能錄到聲音</string>
     <string name="status_connect_failed">連線失敗：%1$s</string>
     <string name="status_retry">%1$d 秒後重試</string>
     <string name="bitrate_idle">上傳速率 —</string>

@@ -11,12 +11,29 @@ authInternalUsers:
     permissions:
       - action: publish
         path: phone
+  # ffmpeg on this machine republishes live audio as Opus. It has to match
+  # before the LAN entry, because the first matching user wins.
   - user: any
     pass:
-    ips: ["127.0.0.1", "::1", "__LAN_CIDR__"]
+    ips: ["127.0.0.1", "::1"]
+    permissions:
+      - action: publish
+        path: live
+      - action: read
+        path: phone
+      - action: read
+        path: live
+      - action: playback
+        path: phone
+      - action: api
+  - user: any
+    pass:
+    ips: ["__LAN_CIDR__"]
     permissions:
       - action: read
         path: phone
+      - action: read
+        path: live
       - action: playback
         path: phone
       - action: api
@@ -67,3 +84,16 @@ paths:
     recordPartDuration: 1s
     recordSegmentDuration: 1m
     recordDeleteAfter: 24h
+    # WebRTC cannot carry the phone's AAC. Copy the video and turn the audio
+    # into Opus on a second path. Playback stays on this path, so recordings
+    # keep their sound.
+    runOnAvailable: >-
+      /usr/local/bin/ffmpeg -hide_banner -loglevel warning
+      -rtsp_transport tcp -i rtsp://127.0.0.1:8554/phone
+      -map 0:v:0 -map 0:a:0 -c:v copy -c:a libopus -b:a 64k -ar 48000 -ac 1
+      -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/live
+    runOnAvailableRestart: yes
+  live:
+    source: publisher
+    overridePublisher: true
+    record: false

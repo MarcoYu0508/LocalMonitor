@@ -11,6 +11,7 @@ object StreamEndpoint {
     const val DEFAULT_PATH: String = "phone"
     const val DEFAULT_USER: String = "publisher"
     const val RTSP_PORT: Int = 8554
+    const val API_PORT: Int = 9997
 
     private const val HEX: String = "0123456789ABCDEF"
 
@@ -28,6 +29,21 @@ object StreamEndpoint {
             ""
         }
         return "rtsp://$auth$cleanHost:$RTSP_PORT/$cleanPath"
+    }
+
+    /**
+     * MediaMTX path status. The publish watch uses it to see whether this session is
+     * still being received. Cleartext is allowed because the viewer and this API are LAN HTTP.
+     */
+    fun pathStatusUrl(host: String, path: String): String {
+        val cleanHost = host.trim()
+        val cleanPath = path.trim().trim('/')
+        require(cleanHost.isNotEmpty()) { "host is empty" }
+        require(!cleanHost.contains('/') && !cleanHost.contains('@') && !cleanHost.contains(' ')) {
+            "host must be an address without a path"
+        }
+        require(cleanPath.isNotEmpty() && !cleanPath.contains('/')) { "path must be a single segment" }
+        return "http://$cleanHost:$API_PORT/v3/paths/get/$cleanPath"
     }
 
     private fun encode(value: String): String {

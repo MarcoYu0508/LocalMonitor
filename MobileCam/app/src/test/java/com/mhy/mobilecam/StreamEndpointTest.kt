@@ -22,6 +22,14 @@ class StreamEndpointTest {
     }
 
     @Test
+    fun buildsPathStatusUrl() {
+        assertEquals(
+            "http://192.0.2.10:9997/v3/paths/get/phone",
+            StreamEndpoint.pathStatusUrl(" 192.0.2.10 ", "/phone/"),
+        )
+    }
+
+    @Test
     fun rejectsHostThatWouldChangeTheUrl() {
         assertThrows(IllegalArgumentException::class.java) {
             StreamEndpoint.build("192.0.2.10/extra", "phone", "publisher", "pw")
