@@ -18,6 +18,10 @@
 
 觀看頁是 `http://<LAN_IP>:8080`。iPhone 的 Safari 若只打位址，會改連同一個埠的 https，即時畫面走 WebRTC。頁面若停在純 http，Safari 不能建立 WebRTC，會改播 HLS，延遲較高。
 
+若這台 Linux 已登入 Tailscale，安裝腳本會把 Tailscale IPv4 寫進 WebRTC 候選位址與觀看憑證。區網仍用 `LAN_IP`。人在外面時，觀看裝置先連上同一個 tailnet，再開 `https://<Tailscale IP>:8080`。不要開 Funnel，也不要在路由器轉發 8080。手機推流仍填 `LAN_IP`。
+
+Tailscale 預設會讓 tailnet 流量繞過本機防火牆。請在 Tailscale 管理後台把這台機器的存取限制成觀看裝置只能連 `tcp:8080` 與 `udp:8189`。MediaMTX 仍只接受區網來源發布，也會拒絕來自 Tailscale 位址的 RTSP 與 API。
+
 ## 手機
 
 1. 安裝 MobileCam debug APK。

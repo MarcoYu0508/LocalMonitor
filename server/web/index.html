@@ -80,7 +80,7 @@
 <body>
   <main>
     <h1>手機攝影機</h1>
-    <p class="lede">即時畫面與過去 24 小時的錄影。只在區網提供。</p>
+    <p class="lede">即時畫面與過去 24 小時的錄影。區網用原本位址，外網用 Tailscale 位址。</p>
 
     <section>
       <h2>即時</h2>
@@ -156,6 +156,16 @@
         return true;
       }
       return /Safari\//.test(agent) && !/Chrom(e|ium)|Edg\//.test(agent);
+    }
+
+    function tailscaleViewer() {
+      const parts = location.hostname.split(".");
+      if (parts.length !== 4) {
+        return false;
+      }
+      const first = Number(parts[0]);
+      const second = Number(parts[1]);
+      return first === 100 && second >= 64 && second <= 127;
     }
 
     function mediaHost() {
@@ -241,7 +251,7 @@
       if (!showingLive) {
         if (secureWebRTC()) {
           startWebRTC();
-        } else if (appleHls) {
+        } else if (appleHls || tailscaleViewer()) {
           startHls();
         } else {
           liveHls.hidden = true;
@@ -263,7 +273,7 @@
     }
 
     function restartAppleLive() {
-      if (!appleHls) {
+      if (!appleHls && !tailscaleViewer()) {
         return;
       }
       const now = Date.now();
@@ -280,7 +290,10 @@
     liveHls.addEventListener("timeupdate", noteHlsMove);
     liveHls.addEventListener("playing", noteHlsMove);
     setInterval(function () {
-      if (!showingLive || !appleHls || secureWebRTC() || document.visibilityState === "hidden") {
+      if (!showingLive || secureWebRTC() || document.visibilityState === "hidden") {
+        return;
+      }
+      if (!appleHls && !tailscaleViewer()) {
         return;
       }
       const since = Math.max(lastHlsMove, lastHlsRestart);
@@ -317,13 +330,28 @@
         + pad(date.getHours()) + pad(date.getMinutes()) + ".mp4";
     }
 
+    function playbackStartText(start) {
+      if (typeof start === "string") {
+        return start;
+      }
+      return start.toISOString();
+    }
+
+    function playbackStartDate(start) {
+      if (typeof start === "string") {
+        return new Date(start);
+      }
+      return start;
+    }
+
     function playbackUrl(start, durationSeconds, download) {
+      const startDate = playbackStartDate(start);
       let url = location.protocol + "//" + location.host + "/media/rec/get?path=phone&start="
-        + encodeURIComponent(start.toISOString())
+        + encodeURIComponent(playbackStartText(start))
         + "&duration=" + encodeURIComponent(String(durationSeconds))
         + "&format=mp4";
       if (download) {
-        url += "&download=1&filename=" + encodeURIComponent(fileName(start));
+        url += "&download=1&filename=" + encodeURIComponent(fileName(startDate));
       }
       return url;
     }
@@ -334,18 +362,20 @@
     }
 
     function playRange(start, durationSeconds) {
-      playbackStatus.textContent = "正在準備 " + start.toLocaleString() + " 起 "
+      const startDate = playbackStartDate(start);
+      playbackStatus.textContent = "正在準備 " + startDate.toLocaleString() + " 起 "
         + durationSeconds + " 秒的影片";
       playback.src = playbackUrl(start, durationSeconds, false);
       playback.play().catch(function () {});
     }
 
     function downloadRange(start, durationSeconds) {
-      playbackStatus.textContent = "正在準備 " + start.toLocaleString() + " 起 "
+      const startDate = playbackStartDate(start);
+      playbackStatus.textContent = "正在準備 " + startDate.toLocaleString() + " 起 "
         + durationSeconds + " 秒的下載";
       const link = document.createElement("a");
       link.href = playbackUrl(start, durationSeconds, true);
-      link.download = fileName(start);
+      link.download = fileName(startDate);
       link.click();
     }
 
@@ -430,7 +460,7 @@
               return;
             }
             const selected = Number(durationInput.value);
-            playRange(start, Math.min(seconds, selected));
+            playRange(item.start, Math.min(seconds, selected));
           });
           const save = document.createElement("button");
           save.type = "button";
@@ -442,7 +472,7 @@
               return;
             }
             const selected = Number(durationInput.value);
-            downloadRange(start, Math.min(seconds, selected));
+            downloadRange(item.start, Math.min(seconds, selected));
           });
           row.appendChild(button);
           row.appendChild(save);

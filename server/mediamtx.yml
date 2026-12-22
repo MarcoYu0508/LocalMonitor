@@ -65,8 +65,9 @@ webrtcAddress: :8889
 webrtcAllowOrigins: ["*"]
 webrtcLocalUDPAddress: :8189
 # Phones need a literal LAN address in the ICE candidates. install.sh
-# replaces this with the address clients use to open the viewer.
-webrtcAdditionalHosts: ["__LAN_IP__"]
+# replaces this with the LAN address and, when Tailscale is logged in,
+# the Tailscale IPv4 address so remote viewers can finish WebRTC.
+webrtcAdditionalHosts: __WEBRTC_HOSTS__
 
 moq: false
 

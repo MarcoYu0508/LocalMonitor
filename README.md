@@ -1,6 +1,6 @@
 # Local Monitor
 
-區網裡的手機攝影機。Android 手機把畫面推到 Linux 上的 MediaMTX，瀏覽器看即時影像，並回放、下載過去 24 小時的錄影。
+手機攝影機。Android 手機把畫面推到 Linux 上的 MediaMTX，瀏覽器看即時影像，並回放、下載過去 24 小時的錄影。區網用伺服器原本的位址，外網用 Tailscale 位址。
 
 ```
 手機 (RTSP) → MediaMTX → 觀看頁
@@ -27,6 +27,8 @@
 只更新觀看頁、不中斷串流時用 `.\deploy-web.ps1`。
 
 觀看頁是 `http://<LAN_IP>:8080`。iPhone 的 Safari 若只打位址，會改連同一個埠的 https，即時畫面走 WebRTC。頁面若停在純 http，Safari 不能建立 WebRTC，會改播 HLS，延遲較高。
+
+伺服器若已登入 Tailscale，外面的裝置連上同一個 tailnet 後開 `https://<Tailscale IP>:8080`。不要開 Funnel。手機推流仍填 `LAN_IP`。
 
 ## 手機
 

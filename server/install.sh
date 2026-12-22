@@ -38,6 +38,21 @@ if [ -n "$CERT_DNS" ] && ! printf '%s' "$CERT_DNS" | grep -Eq '^[A-Za-z0-9.-]+$'
   echo "CERT_DNS 只能包含英數、點和減號。" >&2
   exit 1
 fi
+
+# Optional. A missing or logged-out Tailscale daemon leaves LAN viewing unchanged.
+TS_IP=""
+if command -v tailscale >/dev/null 2>&1; then
+  TS_IP="$(tailscale ip -4 2>/dev/null | head -n 1 | tr -d '[:space:]' || true)"
+fi
+if [ -n "$TS_IP" ] && ! printf '%s' "$TS_IP" | grep -Eq '^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]{1,3}\.[0-9]{1,3}$'; then
+  echo "Tailscale 位址不是 100.64.0.0/10，略過遠端觀看設定。" >&2
+  TS_IP=""
+fi
+WEBRTC_HOSTS="[\"${LAN_IP}\"]"
+if [ -n "$TS_IP" ]; then
+  WEBRTC_HOSTS="[\"${LAN_IP}\", \"${TS_IP}\"]"
+fi
+
 PASS_FILE="/etc/local-monitor/publisher.pass"
 CONFIG="/etc/local-monitor/mediamtx.yml"
 
@@ -85,7 +100,7 @@ else
 fi
 chown root:root "$PASS_FILE"
 chmod 600 "$PASS_FILE"
-case "${PASS}${LAN_IP}${LAN_CIDR}${CERT_DNS:-}" in
+case "${PASS}${LAN_IP}${LAN_CIDR}${CERT_DNS:-}${TS_IP}${WEBRTC_HOSTS}" in
   *'|'*|*'\'*|*'&'*)
     echo "設定值含有無法代入的字元。" >&2
     exit 1
@@ -95,8 +110,9 @@ esac
 sed -e "s|__PUBLISHER_PASSWORD__|${PASS}|g" \
   -e "s|__LAN_IP__|${LAN_IP}|g" \
   -e "s|__LAN_CIDR__|${LAN_CIDR}|g" \
+  -e "s|__WEBRTC_HOSTS__|${WEBRTC_HOSTS}|g" \
   "$SRC/mediamtx.yml" > "$CONFIG"
-if grep -Eq '__PUBLISHER_PASSWORD__|__LAN_IP__|__LAN_CIDR__' "$CONFIG"; then
+if grep -Eq '__PUBLISHER_PASSWORD__|__LAN_IP__|__LAN_CIDR__|__WEBRTC_HOSTS__' "$CONFIG"; then
   echo "設定檔裡的密碼或位址沒有被換掉。" >&2
   exit 1
 fi
@@ -105,11 +121,23 @@ chmod 640 "$CONFIG"
 
 CERT_FILE="/etc/local-monitor/viewer.crt"
 KEY_FILE="/etc/local-monitor/viewer.key"
+NEED_CERT=0
 if [ ! -s "$CERT_FILE" ] || [ ! -s "$KEY_FILE" ]; then
+  NEED_CERT=1
+elif [ -n "$TS_IP" ]; then
+  CERT_SAN="$(openssl x509 -in "$CERT_FILE" -noout -ext subjectAltName 2>/dev/null || true)"
+  if ! printf '%s' "$CERT_SAN" | grep -Fq "$TS_IP"; then
+    NEED_CERT=1
+  fi
+fi
+if [ "$NEED_CERT" -eq 1 ]; then
   if ! command -v openssl >/dev/null 2>&1; then
     echo "沒有 openssl，iPhone 用 https 開觀看頁會失敗。" >&2
   else
     SAN="IP:${LAN_IP}"
+    if [ -n "$TS_IP" ]; then
+      SAN="${SAN},IP:${TS_IP}"
+    fi
     if [ -n "${CERT_DNS:-}" ]; then
       SAN="${SAN},DNS:${CERT_DNS}"
     fi
@@ -168,6 +196,11 @@ if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>
   firewall-cmd --reload
 fi
 
+# Funnel would publish the viewer on the public internet. Keep it off.
+if [ -n "$TS_IP" ]; then
+  tailscale funnel reset >/dev/null 2>&1 || true
+fi
+
 systemctl daemon-reload
 systemctl enable local-monitor-mediamtx.service
 systemctl enable local-monitor-web.service
@@ -203,7 +236,12 @@ fi
 
 echo
 echo "Local Monitor 已啟動。"
-echo "觀看頁：http://${LAN_IP}:8080"
+echo "區網觀看頁：http://${LAN_IP}:8080"
+if [ -n "$TS_IP" ]; then
+  echo "Tailscale 觀看頁：https://${TS_IP}:8080"
+  echo "不要開啟 Tailscale Funnel。"
+  echo "請在 Tailscale 管理後台只允許觀看裝置連這台機器的 tcp:8080 與 udp:8189。"
+fi
 echo "發布帳號：publisher"
 echo "發布密碼：${PASS}"
 echo "RTSP：rtsp://publisher:${PASS}@${LAN_IP}:8554/phone"
